@@ -111,5 +111,5 @@ Chi tiết in mới: kiểm `zmin = 0` và kích thước ≤ 255 bằng `script
 
 - Chỉ commit khi chủ dự án yêu cầu. Repo mới có commit khởi tạo; `cad/`, `docs/`, `preview/`, `scripts/` chưa được commit.
 - Trước thay đổi lớn, sao lưu `tar czf /tmp/cubion-<tên>-backup.tgz cad docs preview scripts` và ghi tên bản sao lưu vào đầu file tổng quan.
-- File markdown chỉ đặt trong `docs/` (hoặc `plans/`), trừ `AGENTS.md`/`CLAUDE.md` ở gốc.
+- File markdown chỉ đặt trong `docs/` (hoặc `plans/`), trừ `AGENTS.md`/`CLAUDE.md` và `README.md` (kèm bản dịch `README.vi.md`, `README.zh-CN.md`, `README.ru.md`, phải sửa đồng bộ cả 4) ở gốc.
 - Mô hình STEP tải từ hãng chỉ dùng tham khảo; ghi nguồn khi đưa vào dự án.
