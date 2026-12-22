@@ -1,0 +1,716 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cubion XL v2 (ti trượt) – preview 3D</title>
+<style>
+  :root { --bg:#f4f4f2; --panel:#ffffff; --ink:#1d1d1f; --mute:#6b6b70; --line:#e3e3e0; --acc:#239a45; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--ink);
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  #app { display:grid; grid-template-columns: 300px 1fr; height:100%; }
+  aside { background:var(--panel); border-right:1px solid var(--line); padding:18px; overflow:auto; }
+  h1 { font-size:18px; margin:0 0 2px; }
+  .sub { color:var(--mute); font-size:12px; margin-bottom:16px; }
+  .tabs { display:flex; gap:4px; margin-bottom:16px; background:var(--bg); padding:3px; border-radius:8px; }
+  .tabs button { flex:1; border:0; background:transparent; padding:7px; border-radius:6px; cursor:pointer; font:inherit; color:var(--mute); }
+  .tabs button.on { background:var(--panel); color:var(--ink); box-shadow:0 1px 2px rgba(0,0,0,.08); }
+  label.row { display:block; margin:12px 0 4px; font-weight:600; font-size:13px; }
+  label.row span { float:right; font-weight:400; color:var(--mute); font-variant-numeric: tabular-nums; }
+  input[type=range] { width:100%; accent-color:var(--acc); }
+  .checks label { display:flex; gap:8px; align-items:center; margin:6px 0; cursor:pointer; }
+  .btn { width:100%; margin-top:14px; padding:9px; border:1px solid var(--acc); background:var(--acc); color:#fff;
+    border-radius:7px; font:inherit; font-weight:600; cursor:pointer; }
+  .btn.ghost { background:transparent; color:var(--acc); }
+  .readout { margin-top:16px; padding:10px 12px; background:var(--bg); border-radius:8px; font-size:12.5px;
+    font-variant-numeric: tabular-nums; }
+  .readout div { display:flex; justify-content:space-between; }
+  .parts { list-style:none; padding:0; margin:0; }
+  .parts li { padding:7px 10px; border-radius:6px; cursor:pointer; display:flex; justify-content:space-between; }
+  .parts li:hover { background:var(--bg); }
+  .parts li.on { background:#e5f4e9; color:#17692f; }
+  .parts small { color:var(--mute); }
+  .hint { color:var(--mute); font-size:12px; margin-top:16px; }
+  main { position:relative; min-width:0; overflow:hidden; }
+  #app { overflow:hidden; }
+  canvas { display:block; }
+  #status { position:absolute; left:16px; top:14px; color:var(--mute); font-size:12px; }
+  #dims { position:absolute; right:16px; bottom:14px; background:rgba(255,255,255,.9); padding:6px 10px;
+    border-radius:6px; font-size:12.5px; display:none; }
+  .tools { display:grid; grid-template-columns: repeat(3, 1fr); gap:4px; }
+  .tools button { border:1px solid var(--line); background:var(--panel); padding:6px 0; border-radius:6px; cursor:pointer; font:inherit; }
+  .tools button.on { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; }
+  .readout b { text-align:right; max-width:62%; }
+  .hidden { display:none; }
+  .sec { font-size:14px; margin:22px 0 8px; padding-top:14px; border-top:1px solid var(--line); }
+  .sel { width:100%; padding:7px; border:1px solid var(--line); border-radius:7px; font:inherit; background:var(--panel); color:var(--ink); }
+  .btnrow { display:flex; gap:6px; } .btnrow .btn { flex:1; }
+  .bar { display:block !important; height:5px; background:#e3e3e0; border-radius:3px; margin-top:7px; overflow:hidden; }
+  .bar i { display:block; height:100%; width:0; background:var(--acc); }
+  .gcode { margin:10px 0 0; padding:8px 10px; background:#1d1d1f; color:#cfe8d4; border-radius:8px;
+    font:11px/1.55 ui-monospace, Menlo, monospace; height:158px; overflow:hidden; white-space:pre; }
+  #sType { padding:0 6px; border-radius:4px; color:#fff; background:#9a9a9f; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="app">
+  <aside>
+    <h1>Cubion XL v2</h1>
+    <div class="sub">CoreXY 235 × 235 × 235 · khung 3030 · đổi tool tự động 4 đầu · khóa servo</div>
+    <div class="tabs">
+      <button id="tabAsm" class="on">Lắp ráp</button>
+      <button id="tabParts">Chi tiết in</button>
+    </div>
+
+    <section id="paneAsm">
+      <label class="row">Đầu phun X <span id="vx"></span></label>
+      <input id="sx" type="range" min="110" max="410" step="0.5" value="260">
+      <label class="row">Đầu phun Y <span id="vy"></span></label>
+      <input id="sy" type="range" min="150" max="450" step="0.5" value="300">
+      <label class="row">Mặt bàn Z <span id="vz"></span></label>
+      <input id="sz" type="range" min="127.7" max="432.7" step="0.2" value="300">
+
+      <label class="row">Tool đang gắn</label>
+      <div id="toolBtns" class="tools"></div>
+      <div class="checks" style="margin-top:10px">
+        <label><input id="cAnim" type="checkbox" checked> Đổi tool có hoạt ảnh</label>
+        <label><input id="cBelt" type="checkbox" checked> Hiện curoa</label>
+        <label><input id="cGhost" type="checkbox"> Làm mờ khung và phần đứng yên</label>
+      </div>
+      <button id="play" class="btn">▶ Chạy thử chuyển động</button>
+      <button id="reset" class="btn ghost">Đặt lại góc nhìn</button>
+      <button id="closeup" class="btn ghost">Nhìn cận cụm đổi tool</button>
+      <button id="railView" class="btn ghost">Xem 2 ti X trên xe</button>
+      <div class="readout">
+        <div><span>Đầu phun (theo vùng in)</span><b id="rp"></b></div>
+        <div><span>Khe đầu phun – mặt bàn</span><b id="rh"></b></div>
+        <div><span>Trạng thái</span><b id="rs">—</b></div>
+      </div>
+
+      <h2 class="sec">Mô phỏng in</h2>
+      <select id="simMode" class="sel">
+        <option value="full">Bản in 4 màu: home, cân bàn, in, đổi đầu</option>
+        <option value="print">In 1 màu bằng T0 (không đổi đầu)</option>
+        <option value="travel">Chạy không: home, cân bàn, di chuyển nhanh</option>
+        <option value="tools">Đổi đầu in liên tục T0 → T3 → T0</option>
+      </select>
+      <label class="row">Tốc độ mô phỏng <span id="vSpd"></span></label>
+      <input id="simSpd" type="range" min="0" max="5" step="1" value="3">
+      <div class="btnrow">
+        <button id="simRun" class="btn">▶ Bắt đầu</button>
+        <button id="simStop" class="btn ghost">■ Dừng</button>
+      </div>
+      <button id="bedView" class="btn ghost">Nhìn cận bàn in</button>
+      <div class="checks" style="margin-top:8px"><label><input id="cTravel" type="checkbox" checked> Vẽ đường chạy không (lớp đang in)</label></div>
+      <div class="readout">
+        <div><span>Đang làm</span><b id="sType">—</b></div>
+        <div><span>Lớp</span><b id="sLayer">—</b></div>
+        <div><span>Đầu in đang gắn</span><b id="sTool">—</b></div>
+        <div><span>Tốc độ đầu phun</span><b id="sSpeed">—</b></div>
+        <div><span>Thời gian trên máy thật</span><b id="sTime">—</b></div>
+        <div class="bar"><i id="sBar"></i></div>
+      </div>
+      <pre id="gcode" class="gcode"></pre>
+      <div class="hint">Kéo chuột trái để xoay, chuột phải để dịch, lăn để phóng to. 4 tool nằm thành một hàng ở dock phía sau. Khi đổi tool, xe X đi tới đường an toàn Y, lùi vào dock, servo xoay chốt 90° để nhả hoặc khóa. PETG đen là chi tiết chịu lực, xanh lá là khối góc, tay dock, vỏ quạt, hộp điện và các ốp trang trí.</div>
+    </section>
+
+    <section id="paneParts" class="hidden">
+      <ul id="partList" class="parts"></ul>
+      <div class="hint">STL đã xoay sẵn theo hướng in, mặt chạm bàn nằm dưới. Hậu tố _xN nghĩa là in N cái.</div>
+    </section>
+  </aside>
+  <main id="view">
+    <div id="status">Đang tải mô hình…</div>
+    <div id="dims"></div>
+  </main>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { ThreeMFLoader } from 'three/addons/loaders/3MFLoader.js';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+
+THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
+const view = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+view.appendChild(renderer.domElement);
+
+function makeScene() {
+  const s = new THREE.Scene();
+  s.background = new THREE.Color(0xf4f4f2);
+  s.add(new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 1.6));
+  const d1 = new THREE.DirectionalLight(0xffffff, 1.6); d1.position.set(-600, -900, 1400); s.add(d1);
+  const d2 = new THREE.DirectionalLight(0xffffff, 0.6); d2.position.set(900, 700, 400); s.add(d2);
+  return s;
+}
+const asmScene = makeScene(), partScene = makeScene();
+let scene = asmScene;
+
+const camera = new THREE.PerspectiveCamera(35, 1, 1, 10000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+function lookFrom(t, d) {
+  const k = Math.max(1, 0.8 / (view.clientWidth / Math.max(1, view.clientHeight)));
+  camera.position.set(t[0] + d[0] * k, t[1] + d[1] * k, t[2] + d[2] * k);
+  controls.target.set(...t); controls.update();
+}
+let homeView = () => lookFrom([300, 300, 480], [-950, -1650, 900]);
+let closeView = () => lookFrom([260, 420, 450], [-330, -720, -20]);
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize); resize(); homeView();
+
+const grid = new THREE.GridHelper(1200, 24, 0xcfcfcb, 0xe2e2de);
+grid.rotation.x = Math.PI / 2; grid.position.set(300, 310, 9.5); asmScene.add(grid);
+
+// ---------- Mô hình lắp ráp ----------
+const NC = '?v=' + Date.now();   // tránh trình duyệt dùng file cũ trong cache sau mỗi lần build
+const C = await (await fetch('models/config.json' + NC)).json();
+homeView = () => lookFrom([C.CX + 40, C.BED_C[1] + 10, C.NOZZLE_Z + 50], [-950, -1650, 900]);
+closeView = () => lookFrom([S.xc, S.yb + C.YC_OFF, C.ZC], [-155, -455, -25]);
+homeView(); grid.position.set(C.CX + 40, C.BED_C[1] + 10, 9.5);
+const groups = {};
+const loader3mf = new ThreeMFLoader();
+const statusEl = document.getElementById('status');
+await Promise.all(['static', 'gantry', 'carriage', 'tool_core', 'bed', ...C.TOOL_X.map((_, i) => `cowl_${i+1}`)].map(name => new Promise((ok, fail) =>
+  loader3mf.load(`models/${name}.3mf${NC}`, g => {
+    g.traverse(o => { if (o.isMesh) {
+      o.material = o.material.clone();
+      o.material.side = THREE.DoubleSide;
+      o.material.shininess = 25;
+    }});
+    groups[name] = g; ok();
+  }, undefined, fail))));
+statusEl.textContent = '';
+['static', 'gantry', 'carriage', 'bed'].forEach(n => asmScene.add(groups[n]));
+// Dùng chung lõi, mỗi tool mang ốp đúng số của dock
+const tools = C.TOOL_X.map((x, i) => {
+  const t = new THREE.Group();
+  t.add(groups.tool_core.clone(true), groups[`cowl_${i+1}`]);
+  asmScene.add(t); return t;
+});
+
+// Curoa: tính lại từ vị trí xe X, giống belts() trong OpenSCAD
+const beltMat = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.8 });
+const belts = new THREE.Group(); asmScene.add(belts);
+function seg(a, b, z) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+  if (len < 0.01) return;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(len, 1.4, 6), beltMat);
+  m.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z);
+  m.rotation.z = Math.atan2(dy, dx);
+  belts.add(m);
+}
+function drawBelts(xc, yb) {
+  belts.children.forEach(m => m.geometry.dispose()); belts.clear();
+  const ys = yb + C.BELT_DY, r = C.R_P;
+  const tl = xc - C.TH_HALF, tr = xc + C.TH_HALF, xl = C.JX_L, xr = C.JX_R;
+  const A = C.Z_BA, B = C.Z_BB;
+  seg([tl, ys], [xl, ys], A);
+  seg([C.X_IN_L, ys + r], [C.X_IN_L, C.IDL_BL_A[1]], A);
+  seg([C.IDL_BL_A[0], C.Y_BACK_A], [C.MOTOR_A[0], C.Y_BACK_A], A);
+  seg([C.X_OUT_R, C.MOTOR_A[1]], [C.X_OUT_R, C.IDL_FR_A[1]], A);
+  seg([C.X_IN_R, C.IDL_FR_A[1]], [C.X_IN_R, ys - r], A);
+  seg([xr, ys], [tr, ys], A);
+  seg([tl, ys], [xl, ys], B);
+  seg([C.X_IN_L, ys - r], [C.X_IN_L, C.IDL_FL_B[1]], B);
+  seg([C.X_OUT_L, C.IDL_FL_B[1]], [C.X_OUT_L, C.MOTOR_B[1]], B);
+  seg([C.MOTOR_B[0], C.Y_BACK_B], [C.IDL_BR_B[0], C.Y_BACK_B], B);
+  seg([C.X_IN_R, C.IDL_BR_B[1]], [C.X_IN_R, ys + r], B);
+  seg([xr, ys], [tr, ys], B);
+}
+
+const sx = document.getElementById('sx'), sy = document.getElementById('sy'), sz = document.getElementById('sz');
+// Trạng thái máy: xc = tâm xe X (= X đầu phun), yb = tâm block Y, bed = mặt bàn, tool = tool đang gắn (-1: không)
+const S = { xc: C.CX, yb: C.BED_C[1] - C.NOZZLE_DY, bed: (C.BED_MIN + C.BED_MAX) / 2, tool: 0 };
+sx.min = C.BUILD0[0]; sx.max = C.BUILD0[0] + C.BUILD[0];
+sy.min = C.BUILD0[1]; sy.max = C.BUILD0[1] + C.BUILD[1];
+sz.min = C.BED_MIN; sz.max = C.BED_MAX;
+const rs = document.getElementById('rs');
+function apply() {
+  const yc = S.yb + C.YC_OFF;
+  groups.gantry.position.set(0, S.yb, 0);
+  groups.carriage.position.set(S.xc, yc, 0);
+  tools.forEach((t, i) => t.position.set(i === S.tool ? S.xc : C.TOOL_X[i], i === S.tool ? yc : C.YD, 0));
+  groups.bed.position.set(0, 0, S.bed - C.ZCAR_DZ);
+  drawBelts(S.xc, S.yb);
+  const ny = S.yb + C.NOZZLE_DY;
+  sx.value = S.xc; sy.value = ny; sz.value = S.bed;
+  document.getElementById('vx').textContent = S.xc.toFixed(1);
+  document.getElementById('vy').textContent = ny.toFixed(1);
+  document.getElementById('vz').textContent = S.bed.toFixed(1);
+  document.getElementById('rp').textContent = `${(S.xc - C.BUILD0[0]).toFixed(0)}, ${(ny - C.BUILD0[1]).toFixed(0)}`;
+  document.getElementById('rh').textContent = `${(C.NOZZLE_Z - S.bed).toFixed(0)} mm`;
+  [...toolBtns.children].forEach((b, i) => b.classList.toggle('on', i - 1 === S.tool));
+}
+[sx, sy, sz].forEach(s => s.addEventListener('input', () => {
+  if (busy || SIM.on) return apply();
+  stopPlay();
+  S.xc = +sx.value; S.yb = +sy.value - C.NOZZLE_DY; S.bed = +sz.value; apply();
+}));
+
+// ---------- Đổi tool ----------
+const toolBtns = document.getElementById('toolBtns');
+['Không', ...C.TOOL_X.map((_, i) => 'T' + i)].forEach((name, k) => {
+  const b = document.createElement('button'); b.textContent = name;
+  b.onclick = () => changeTool(k - 1); toolBtns.appendChild(b);
+});
+let queue = [], busy = false;
+const ybSafe = C.YC_SAFE - C.YC_OFF, ybDock = C.YD - C.YC_OFF;
+function moveTo(xc, yb, speed, msg) { queue.push({ type: 'move', xc, yb, speed, msg }); }
+function wait(ms, msg, fn) { queue.push({ type: 'wait', ms, msg, fn }); }
+function changeTool(n) {
+  if (busy || SIM.on || n === S.tool) return;
+  stopPlay();
+  const back = [S.xc, S.yb];
+  if (!document.getElementById('cAnim').checked) { S.tool = n; apply(); return; }
+  queue = []; busy = true;
+  if (S.tool >= 0) {
+    const t = S.tool, x = C.TOOL_X[t];
+    moveTo(x, ybSafe, 300, `Đưa T${t} về đường an toàn trước dock`);
+    moveTo(x, ybDock, 60, `Lùi T${t} vào dock, chốt dock cắm vào tool`);
+    wait(700, 'Servo xoay chốt 90° → mở khóa', () => { S.tool = -1; });
+    moveTo(x, ybSafe, 60, `Xe X rời ra, T${t} ở lại dock`);
+  }
+  if (n >= 0) {
+    const x = C.TOOL_X[n];
+    moveTo(x, ybSafe, 300, `Đi tới trước dock T${n}`);
+    moveTo(x, ybDock, 60, `Áp xe X vào T${n}: 3 bi thép vào 3 cặp chốt`);
+    wait(700, 'Servo xoay chốt 90° → khóa, ép chặt khớp', () => { S.tool = n; });
+    moveTo(x, ybSafe, 60, `Kéo T${n} ra khỏi dock`);
+  }
+  moveTo(back[0], back[1], 300, 'Quay lại vị trí in');
+  wait(10, n >= 0 ? `Đang dùng T${n}` : 'Không gắn tool');
+}
+let cur = null, curT0 = 0, from = null;
+function runQueue(now) {
+  if (!busy) return;
+  if (!cur) {
+    cur = queue.shift();
+    if (!cur) { busy = false; return; }
+    curT0 = now; from = [S.xc, S.yb]; rs.textContent = cur.msg;
+    if (cur.type === 'move') cur.dur = Math.max(150, 1000 * Math.hypot(cur.xc - from[0], cur.yb - from[1]) / cur.speed);
+  }
+  const k = Math.min(1, (now - curT0) / (cur.type === 'move' ? cur.dur : cur.ms));
+  if (cur.type === 'move') {
+    const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    S.xc = from[0] + (cur.xc - from[0]) * e; S.yb = from[1] + (cur.yb - from[1]) * e;
+  }
+  if (k >= 1) { if (cur.fn) cur.fn(); cur = null; }
+  apply();
+}
+
+document.getElementById('cBelt').addEventListener('change', e => belts.visible = e.target.checked);
+document.getElementById('cGhost').addEventListener('change', e => {
+  groups.static.traverse(o => { if (o.isMesh) {
+    o.material.transparent = e.target.checked; o.material.opacity = e.target.checked ? 0.15 : 1;
+    o.material.depthWrite = !e.target.checked;
+  }});
+});
+document.getElementById('reset').addEventListener('click', homeView);
+document.getElementById('closeup').addEventListener('click', closeView);
+document.getElementById('railView').onclick = () =>
+  lookFrom([S.xc, S.yb, C.X_RAIL_Z], [-195, -150, 205]);
+
+// Chạy thử: đầu phun vẽ hình vuông bo góc trong vùng in, bàn đi lên xuống chậm
+let playing = false, t0 = 0;
+const playBtn = document.getElementById('play');
+function stopPlay() { playing = false; playBtn.textContent = '▶ Chạy thử chuyển động'; }
+playBtn.addEventListener('click', () => {
+  if (busy || SIM.on) return;
+  playing = !playing; t0 = performance.now();
+  playBtn.textContent = playing ? '■ Dừng' : '▶ Chạy thử chuyển động';
+});
+let lastNow = 0;
+function animate(now) {
+  const dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0; lastNow = now;
+  runQueue(now);
+  if (SIM.on && !SIM.paused) simStep(dt);
+  if (playing && !busy) {
+    const t = (now - t0) / 1000, a = t * 1.2;
+    const sq = v => Math.sign(v) * Math.pow(Math.abs(v), 0.35);
+    S.xc = C.CX + (C.BUILD[0] / 2 - 5) * sq(Math.cos(a));
+    S.yb = C.BED_C[1] + (C.BUILD[1] / 2 - 5) * sq(Math.sin(a)) - C.NOZZLE_DY;
+    S.bed = (C.BED_MIN + C.BED_MAX) / 2 + ((C.BED_MAX - C.BED_MIN) / 2 - 10) * Math.sin(t * 0.25);
+    apply();
+  }
+}
+apply();
+
+// ---------- Mô phỏng in ----------
+// Chạy theo đúng trình tự máy thật: home, Z_TILT, đổi đầu qua dock, chạy không (rút nhựa + nhấc Z), in từng lớp.
+// Mỗi lệnh đi theo biên dạng gia tốc hình thang nên thời gian khớp với máy thật (chưa tính nối góc mượt của Klipper).
+const PEI = 0.6, LW = 0.45;                          // tấm PEI 0,6 trên mặt nhôm; bề rộng đường in
+const NZ = C.NOZZLE_Z, ZMAX = NZ - C.BED_MIN;         // h = khe đầu phun – mặt nhôm
+const hz = z => z + PEI;                              // Z firmware -> h
+const nozY = () => S.yb + C.NOZZLE_DY;
+const Y_SAFE = C.YC_SAFE - C.YC_OFF + C.NOZZLE_DY, Y_DOCK = C.YD - C.YC_OFF + C.NOZZLE_DY;
+const TOOL_COL = [0xe8e8e8, 0xd8392b, 0x2aa84a, 0x2a5bcc].map(c => new THREE.Color(c));   // trùng màu 4 cuộn
+const ACC = 3000, ACC_TC = 1000, ACC_Z = 400, V_TRAVEL = 250, V_Z = 15;
+const TYPES = { print: ['Đang in', '#239a45'], travel: ['Chạy không', '#2a6fd6'], tool: ['Đổi đầu in', '#d9822b'], home: ['Home / cân bàn', '#8a4bd6'] };
+const SPEEDS = [1, 2, 5, 10, 25, 100];
+const n2 = v => (Math.round(v * 100) / 100).toString();
+const gx = x => n2(x - C.BUILD0[0]), gy = y => n2(y - C.BUILD0[1]), gz = h => n2(h - PEI);
+
+// Biên dạng tốc độ hình thang
+function prof(d, v, a) {
+  let ta = v / a, da = 0.5 * a * ta * ta;
+  if (2 * da > d) { ta = Math.sqrt(d / a); v = a * ta; da = d / 2; }
+  const tc = (d - 2 * da) / v;
+  return { T: 2 * ta + tc, d, v, a, ta, tc, da };
+}
+function sAt(p, t) {
+  if (t <= 0) return 0; if (t >= p.T) return p.d;
+  if (t < p.ta) return 0.5 * p.a * t * t;
+  if (t < p.ta + p.tc) return p.da + p.v * (t - p.ta);
+  const r = p.T - t; return p.d - 0.5 * p.a * r * r;
+}
+const vAt = (p, t) => t < p.ta ? p.a * t : t < p.ta + p.tc ? p.v : Math.max(0, p.a * (p.T - t));
+
+// Nhựa đã đùn: mỗi đoạn là một hộp nhỏ, gắn vào cụm bàn nên đi lên xuống theo bàn
+const DEP_MAX = 40000;
+const depMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.55 }), DEP_MAX);
+depMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+depMesh.setColorAt(0, TOOL_COL[0]); depMesh.count = 0; depMesh.frustumCulled = false;
+groups.bed.add(depMesh);
+const TRV_MAX = 20000, trvPos = new Float32Array(TRV_MAX * 6), trvGeo = new THREE.BufferGeometry();
+trvGeo.setAttribute('position', new THREE.BufferAttribute(trvPos, 3).setUsage(THREE.DynamicDrawUsage));
+trvGeo.setDrawRange(0, 0);
+const trvLines = new THREE.LineSegments(trvGeo, new THREE.LineBasicMaterial({ color: 0x2a6fd6, transparent: true, opacity: 0.6 }));
+trvLines.frustumCulled = false; groups.bed.add(trvLines);
+let trvN = 0;
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _ax = new THREE.Vector3(0, 0, 1);
+function setDep(i, ax, ay, bx, by, h, lh) {
+  _p.set((ax + bx) / 2, (ay + by) / 2, C.ZCAR_DZ + h - lh / 2);
+  _q.setFromAxisAngle(_ax, Math.atan2(by - ay, bx - ax));
+  _s.set(Math.hypot(bx - ax, by - ay) + LW * 0.9, LW, lh);
+  depMesh.setMatrixAt(i, _m.compose(_p, _q, _s)); depMesh.instanceMatrix.needsUpdate = true;
+}
+function setTrv(i, ax, ay, ah, bx, by, bh) {
+  trvPos.set([ax, ay, C.ZCAR_DZ + ah, bx, by, C.ZCAR_DZ + bh], i * 6);
+  trvGeo.attributes.position.needsUpdate = true;
+}
+
+// ---- Tạo chương trình (giống G-code đã slice) ----
+function newProg() {
+  const P = { ops: [], x: S.xc, y: nozY(), h: NZ - S.bed, tool: S.tool, L: -1, NL: 0, T: 0 };
+  P.mv = (x, y, h, f, t, e, g, acc) => {
+    x = x ?? P.x; y = y ?? P.y; h = Math.min(ZMAX, Math.max(0, h ?? P.h));
+    const dxy = Math.hypot(x - P.x, y - P.y), d = Math.hypot(dxy, h - P.h);
+    if (d < 1e-6) return;
+    const zOnly = dxy < 1e-6, p = prof(d, zOnly ? Math.min(f, V_Z) : f, acc || (zOnly ? ACC_Z : ACC));
+    P.ops.push({ k: 'mv', fx: P.x, fy: P.y, fh: P.h, x, y, h, p, T: p.T, t, e: e || 0, g, L: P.L, tool: P.tool });
+    P.x = x; P.y = y; P.h = h; P.T += p.T;
+  };
+  P.wait = (ms, t, g, fn) => { P.ops.push({ k: 'wait', T: ms / 1000, t, g, fn, L: P.L, tool: P.tool }); P.T += ms / 1000; };
+  return P;
+}
+// Chạy không: rút nhựa + nhấc Z nếu đi xa hơn 2 mm
+function travel(P, x, y, h, note) {
+  const far = Math.hypot(x - P.x, y - P.y) > 2;
+  if (far) P.wait(30, 'travel', 'G1 E-0.8 F2400 ; rút nhựa');
+  const hop = far ? Math.max(P.h, h + 0.4) : P.h;
+  if (hop > P.h + 1e-6) P.mv(null, null, hop, V_Z, 'travel', 0, `G1 Z${gz(hop)} F900 ; nhấc Z (bàn hạ)`);
+  P.mv(x, y, null, V_TRAVEL, 'travel', 0, `G0 X${gx(x)} Y${gy(y)} F${V_TRAVEL * 60}` + (note ? ` ; ${note}` : ''));
+  if (Math.abs(P.h - h) > 1e-6) P.mv(null, null, h, V_Z, 'travel', 0, `G1 Z${gz(h)} F900`);
+  if (far) P.wait(30, 'travel', 'G1 E0.8 F2400 ; đẩy nhựa');
+}
+function ext(P, x, y, f, lh, note) {
+  const len = Math.hypot(x - P.x, y - P.y);
+  P.mv(x, y, null, f, 'print', lh, `G1 X${gx(x)} Y${gy(y)} E${(len * LW * lh / 2.405).toFixed(4)} F${f * 60}` + (note ? ` ; ${note}` : ''));
+}
+function loop(P, r, k, f, lh, h, note) {
+  const a = [r[0] + k, r[1] + k], b = [r[2] - k, r[3] - k];
+  travel(P, a[0], a[1], h);
+  ext(P, b[0], a[1], f, lh, note); ext(P, b[0], b[1], f, lh); ext(P, a[0], b[1], f, lh); ext(P, a[0], a[1], f, lh);
+}
+// Infill đường thẳng ±45°, nối zig-zag
+function infill(P, r, k, sp, dir, f, lh, h, note) {
+  const x0 = r[0] + k, y0 = r[1] + k, x1 = r[2] - k, y1 = r[3] - k, st = sp * Math.SQRT2, segs = [];
+  if (dir > 0) for (let c = x0 - y1 + st / 2; c < x1 - y0; c += st) {
+    const xa = Math.max(x0, y0 + c), xb = Math.min(x1, y1 + c);
+    if (xb - xa > 0.2) segs.push([[xa, xa - c], [xb, xb - c]]);
+  } else for (let c = x0 + y0 + st / 2; c < x1 + y1; c += st) {
+    const xa = Math.max(x0, c - y1), xb = Math.min(x1, c - y0);
+    if (xb - xa > 0.2) segs.push([[xa, c - xa], [xb, c - xb]]);
+  }
+  segs.forEach((sg, i) => {
+    const [a, b] = i % 2 ? [sg[1], sg[0]] : sg;
+    if (i === 0) travel(P, a[0], a[1], h); else ext(P, a[0], a[1], f, lh);
+    ext(P, b[0], b[1], f, lh, i === 0 ? note : '');
+  });
+}
+function region(P, r, z, lh, L, solid) {
+  const h = hz(z), first = L === 0;
+  loop(P, r, LW * 1.5, first ? 30 : 100, lh, h, 'vách trong');
+  loop(P, r, LW / 2, first ? 30 : 60, lh, h, 'vách ngoài');
+  infill(P, r, LW * 2 - 0.1, solid ? LW : 5, L % 2 ? 1 : -1, first ? 30 : solid ? 100 : 150, lh, h, solid ? 'lớp đặc' : 'infill 18 %');
+}
+function toolChange(P, n) {
+  const t = P.tool; if (t === n) return;
+  P.wait(40, 'tool', n >= 0 ? `T${n} ; đổi đầu in${t >= 0 ? ` T${t} → T${n}` : ''}` : 'UNSELECT_TOOL ; trả đầu in về dock');
+  if (t >= 0) P.wait(60, 'tool', `G1 E-2 F2400 ; rút nhựa, T${t} hạ về 170 °C chờ`);
+  P.mv(null, null, P.h + 2, V_Z, 'tool', 0, 'G91 G1 Z2 F600 ; hạ bàn 2 mm');
+  if (t >= 0) {
+    const x = C.TOOL_X[t];
+    P.mv(x, Y_SAFE, null, 300, 'tool', 0, `G0 X${gx(x)} Y${gy(Y_SAFE)} F18000 ; tới đường an toàn trước dock T${t}`);
+    P.mv(null, Y_DOCK, null, 60, 'tool', 0, `G1 Y${gy(Y_DOCK)} F3600 ; lùi chậm vào dock, chốt dock cắm vào tool`, ACC_TC);
+    P.wait(450, 'tool', 'SET_SERVO SERVO=lock ANGLE=0 ; servo xoay chốt, mở khóa', () => { S.tool = -1; });
+    P.tool = -1;
+    P.mv(null, Y_SAFE, null, 60, 'tool', 0, `G1 Y${gy(Y_SAFE)} F3600 ; xe X rời ra, T${t} ở lại dock`, ACC_TC);
+  }
+  if (n >= 0) {
+    const x = C.TOOL_X[n];
+    P.mv(x, Y_SAFE, null, 300, 'tool', 0, `G0 X${gx(x)} Y${gy(Y_SAFE)} F18000 ; tới trước dock T${n}`);
+    P.mv(null, Y_DOCK, null, 60, 'tool', 0, `G1 Y${gy(Y_DOCK)} F3600 ; áp xe X vào T${n}, 3 bi vào 3 cặp chốt`, ACC_TC);
+    P.wait(450, 'tool', 'SET_SERVO SERVO=lock ANGLE=90 ; servo xoay chốt, khóa chặt', () => { S.tool = n; });
+    P.tool = n;
+    P.mv(null, Y_SAFE, null, 60, 'tool', 0, `G1 Y${gy(Y_SAFE)} F3600 ; kéo T${n} ra khỏi dock`, ACC_TC);
+    P.wait(300, 'tool', `M116 T${n} ; T${n} đã hâm trước, chờ đủ 240 °C`);
+    P.wait(30, 'tool', `SET_GCODE_OFFSET ; áp offset XYZ của T${n}`);
+  }
+}
+function probe(P, note) {
+  P.mv(null, null, hz(1), P.h > hz(15) ? 10 : 5, 'home', 0, `PROBE ; nâng bàn tới khi cảm biến tác động${note ? ' (' + note + ')' : ''}`);
+  P.mv(null, null, hz(4), 10, 'home', 0, '; lùi 3 mm');
+  P.mv(null, null, hz(1), 5, 'home', 0, 'PROBE ; đo mẫu thứ 2');
+}
+function home(P) {
+  P.wait(100, 'home', 'G28 ; home Y trước, X sau, rồi Z');
+  P.mv(null, null, P.h + 10, V_Z, 'home', 0, 'G91 G1 Z10 F600 ; hạ bàn 10 mm');
+  const yH = C.YC_MIN - C.YC_OFF - 2 + C.NOZZLE_DY, xH = C.XC_MAX + 0.8;
+  P.mv(null, yH, null, 50, 'home', 0, 'G28 Y ; chạy về trước tới công tắc Y');
+  P.mv(null, yH + 5, null, 50, 'home', 0, '; lùi 5 mm');
+  P.mv(null, yH, null, 5, 'home', 0, '; chạm lại chậm 5 mm/s, Y = -2');
+  P.mv(xH, null, null, 50, 'home', 0, 'G28 X ; chạy sang phải tới công tắc X');
+  P.mv(xH - 5, null, null, 50, 'home', 0, '; lùi 5 mm');
+  P.mv(xH, null, null, 5, 'home', 0, `; chạm lại chậm 5 mm/s, X = ${gx(xH)}`);
+  const px = C.BED_C[0] - C.PROBE[0], py = C.BED_C[1] - C.PROBE[1];
+  P.mv(px, py, null, 200, 'home', 0, `G0 X${gx(px)} Y${gy(py)} F12000 ; đưa cảm biến vào giữa bàn`);
+  probe(P, 'G28 Z');
+  P.mv(null, null, hz(10), V_Z, 'home', 0, 'G1 Z10 F600');
+}
+function zTilt(P) {
+  P.wait(100, 'home', 'Z_TILT_ADJUST ; đo 3 điểm cạnh 3 cột đỡ bàn');
+  // béc phải nằm trong hành trình X: điểm sát cột phải bị kẹp về giới hạn (cảm biến lệch cột 3 mm)
+  const pts = C.BED_SUP.map(sp => [Math.min(C.XC_MAX - 1, sp[0] - C.PROBE[0]), sp[1] - C.PROBE[1]]);
+  ['lệch 0,21 mm, chỉnh 3 động cơ Z rồi đo lại', 'lệch 0,004 mm < 0,0075, xong'].forEach((res, k) => {
+    pts.forEach((p, i) => {
+      P.mv(p[0], p[1], hz(8), 200, 'home', 0, `G0 X${gx(p[0])} Y${gy(p[1])} Z8 ; điểm ${i + 1}/3, lượt ${k + 1}`);
+      probe(P);
+      P.mv(null, null, hz(8), 10, 'home', 0, 'G1 Z8');
+    });
+    P.wait(500, 'home', `; Z_TILT: ${res}`);
+  });
+  P.wait(300, 'home', 'BED_MESH_PROFILE LOAD=default ; nạp lưới bàn đã đo');
+}
+function prime(P) {
+  const y = C.BUILD0[1] + 4, x0 = C.BUILD0[0] + 10, h = hz(0.3);
+  travel(P, x0, y, h, 'tới đường mồi');
+  ext(P, x0 + 80, y, 25, 0.3, 'đường mồi nhựa'); ext(P, x0 + 80, y + 0.6, 25, 0.3); ext(P, x0, y + 0.6, 25, 0.3);
+}
+// regions = [[tool, [x0, y0, x1, y1]], ...]; lớp chẵn in theo thứ tự xuôi, lớp lẻ ngược để bớt một lần đổi đầu
+function printObject(P, regions, H, lh, tower) {
+  const NL = Math.round(H / lh); P.NL = NL;
+  for (let L = 0; L < NL; L++) {
+    P.L = L;
+    const z = (L + 1) * lh, solid = L < 2 || L >= NL - 2;
+    P.wait(0, 'print', `;LAYER:${L + 1}/${NL}  Z=${n2(z)}`);
+    for (const [tool, r] of (L % 2 ? [...regions].reverse() : regions)) {
+      if (P.tool !== tool) toolChange(P, tool);
+      if (tower) loop(P, tower, LW / 2, 60, lh, hz(z), `tháp mồi T${tool}`);
+      region(P, r, z, lh, L, solid);
+    }
+  }
+}
+function finish(P, park) {
+  P.wait(60, 'travel', 'G1 E-2 F2400 ; rút nhựa');
+  P.mv(null, null, P.h + 10, V_Z, 'travel', 0, 'G91 G1 Z10 F600 ; hạ bàn 10 mm');
+  if (park) toolChange(P, -1);
+  P.mv(C.CX, C.BUILD0[1] + 10, null, 200, 'travel', 0, `G0 X${gx(C.CX)} Y10 F12000 ; đưa xe X ra trước`);
+  P.wait(200, 'travel', 'M104 S0 ; M140 S0 ; M84 ; tắt nhiệt, nhả động cơ. Xong');
+}
+function buildProg(mode) {
+  const P = newProg(), cx = C.BED_C[0], cy = C.BED_C[1];
+  if (mode === 'full' || mode === 'travel') {
+    if (P.tool >= 0) toolChange(P, -1);          // cân bàn cần xe X trống
+    home(P); zTilt(P);
+  }
+  if (mode === 'full') {
+    toolChange(P, 0); prime(P);
+    const q = 25;
+    printObject(P, [[0, [cx - q, cy - q, cx, cy]], [1, [cx, cy - q, cx + q, cy]], [2, [cx, cy, cx + q, cy + q]], [3, [cx - q, cy, cx, cy + q]]],
+                8, 0.2, [cx - q - 20, cy + 8, cx - q - 8, cy + 20]);
+    finish(P, true);
+  } else if (mode === 'print') {
+    toolChange(P, 0); prime(P);
+    printObject(P, [[0, [cx - 20, cy - 20, cx + 20, cy + 20]]], 10, 0.2, null);
+    finish(P, false);
+  } else if (mode === 'travel') {
+    toolChange(P, 0);
+    const h = hz(5), m = 8, X0 = C.BUILD0[0] + m, Y0 = C.BUILD0[1] + m, X1 = C.BUILD0[0] + C.BUILD[0] - m, Y1 = C.BUILD0[1] + C.BUILD[1] - m;
+    travel(P, X0, Y0, h, 'góc trước-trái vùng in');
+    for (let k = 0; k < 2; k++) for (const [x, y] of [[X1, Y0], [X1, Y1], [X0, Y1], [X0, Y0]])
+      P.mv(x, y, null, V_TRAVEL, 'travel', 0, `G0 X${gx(x)} Y${gy(y)} F${V_TRAVEL * 60} ; chạy quanh vùng in`);
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 24; i++) travel(P, X0 + rnd() * (X1 - X0), Y0 + rnd() * (Y1 - Y0), h, 'nhảy giữa các đảo in');
+    finish(P, true);
+  } else {
+    const h = Math.max(P.h, hz(5));
+    travel(P, cx, cy, h, 'vào giữa bàn');
+    const seq = [0, 1, 2, 3, 0]; while (seq[0] === P.tool) seq.shift();
+    for (const n of seq) {
+      toolChange(P, n);
+      travel(P, cx, cy, h, `T${n} quay lại điểm in`);
+      P.wait(600, 'tool', `; T${n} sẵn sàng in`);
+    }
+  }
+  return P;
+}
+
+// ---- Chạy chương trình ----
+const SIM = { on: false, paused: false, ops: [], i: 0, t: 0, began: false, el: 0, total: 0, NL: 0, dep: -1, trv: -1, L: -2, log: [], done: false };
+const $ = id => document.getElementById(id);
+const simMode = $('simMode'), simSpd = $('simSpd'), simRun = $('simRun'), simStop = $('simStop'), cTravel = $('cTravel');
+const fmt = s => `${Math.floor(s / 3600) ? Math.floor(s / 3600) + ':' : ''}${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function simButtons() {
+  simRun.textContent = !SIM.on ? '▶ Bắt đầu' : SIM.paused ? '▶ Tiếp tục' : '❚❚ Tạm dừng';
+  simMode.disabled = SIM.on;
+}
+function simStart() {
+  if (busy) return;
+  stopPlay();
+  const P = buildProg(simMode.value);
+  Object.assign(SIM, { ops: P.ops, total: P.T, NL: P.NL, i: 0, t: 0, began: false, el: 0, L: -2, log: [], on: true, paused: false, done: false });
+  depMesh.count = 0; trvN = 0; trvGeo.setDrawRange(0, 0);
+  simButtons();
+}
+function opBegin(op) {
+  if (op.L !== SIM.L) { SIM.L = op.L; trvN = 0; trvGeo.setDrawRange(0, 0); }
+  if (op.g) { SIM.log.push(op.g); if (SIM.log.length > 10) SIM.log.shift(); }
+  SIM.dep = SIM.trv = -1;
+  if (op.k !== 'mv') return;
+  if (op.e && depMesh.count < DEP_MAX) {
+    SIM.dep = depMesh.count++;
+    depMesh.setColorAt(SIM.dep, TOOL_COL[Math.max(0, op.tool)]); depMesh.instanceColor.needsUpdate = true;
+  }
+  if (op.t === 'travel' && cTravel.checked && trvN < TRV_MAX && Math.hypot(op.x - op.fx, op.y - op.fy) > 0.01) SIM.trv = trvN++;
+}
+function place(op, t) {
+  const k = sAt(op.p, t) / op.p.d;
+  const x = op.fx + (op.x - op.fx) * k, y = op.fy + (op.y - op.fy) * k, h = op.fh + (op.h - op.fh) * k;
+  S.xc = x; S.yb = y - C.NOZZLE_DY; S.bed = NZ - h;
+  if (SIM.dep >= 0) setDep(SIM.dep, op.fx, op.fy, x, y, h, op.e);
+  if (SIM.trv >= 0) { setTrv(SIM.trv, op.fx, op.fy, op.fh, x, y, h); trvGeo.setDrawRange(0, trvN * 2); }
+}
+function simStep(dt) {
+  let b = dt * SPEEDS[simSpd.value];
+  while (b > 0 && SIM.i < SIM.ops.length) {
+    const op = SIM.ops[SIM.i];
+    if (!SIM.began) { opBegin(op); SIM.began = true; }
+    const take = Math.min(b, op.T - SIM.t);
+    SIM.t += take; b -= take; SIM.el += take;
+    if (op.k === 'mv') place(op, SIM.t);
+    if (SIM.t >= op.T - 1e-9) { if (op.fn) op.fn(); SIM.i++; SIM.t = 0; SIM.began = false; }
+  }
+  if (SIM.i >= SIM.ops.length) { SIM.on = false; SIM.done = true; simButtons(); }
+  apply(); simReadout();
+}
+function simReadout() {
+  $('vSpd').textContent = `×${SPEEDS[simSpd.value]}` + (SPEEDS[simSpd.value] === 1 ? ' (bằng máy thật)' : '');
+  const op = SIM.ops[Math.min(SIM.i, SIM.ops.length - 1)], ty = $('sType');
+  if (!op) return;
+  const T = TYPES[op.t];
+  ty.textContent = SIM.done ? 'Xong' : SIM.on ? (SIM.paused ? 'Tạm dừng' : T[0]) : 'Đã dừng';
+  ty.style.background = SIM.on && !SIM.paused ? T[1] : '#9a9a9f';
+  $('sLayer').textContent = SIM.NL && op.L >= 0 ? `${op.L + 1} / ${SIM.NL}` : '—';
+  $('sTool').textContent = S.tool >= 0 ? 'T' + S.tool : 'không';
+  $('sSpeed').textContent = SIM.on && op.k === 'mv' ? `${vAt(op.p, SIM.t).toFixed(0)} mm/s` : '0 mm/s';
+  $('sTime').textContent = `${fmt(SIM.el)} / ${fmt(SIM.total)}`;
+  $('sBar').style.width = `${(100 * SIM.el / Math.max(1e-6, SIM.total)).toFixed(1)}%`;
+  $('gcode').textContent = SIM.log.join('\n');
+}
+simRun.onclick = () => { if (!SIM.on) simStart(); else SIM.paused = !SIM.paused; simButtons(); simReadout(); };
+simStop.onclick = () => { SIM.on = false; simButtons(); simReadout(); };
+simSpd.oninput = simReadout;
+$('bedView').onclick = () => lookFrom([C.BED_C[0], C.BED_C[1], S.bed + 4], [-80, -330, 150]);
+cTravel.onchange = () => { trvLines.visible = cTravel.checked; };
+simReadout();
+
+// ---------- Từng chi tiết in ----------
+const parts = await (await fetch('models/parts.json' + NC)).json();
+const NAMES = {
+  xy_joint_L: 'Khớp XY trái', xy_joint_R: 'Khớp XY phải',
+  front_idler_L: 'Idler trước trái', front_idler_R: 'Idler trước phải',
+  motor_mount_L: 'Khối góc sau trái (động cơ B)', motor_mount_R: 'Khối góc sau phải (động cơ A)',
+  x_carriage: 'Xe X (2 nôi vòng bi LM10LUU trên ti φ10)', lock_hub: 'Moay-ơ nối servo – trục khóa', part_fan_duct: 'Ống gió quạt 5015',
+  tool_plate_x4: 'Tấm khớp tool (in 4)', v6_clamp_x4: 'Kẹp V6 (in 4)', tool_cowl_1: 'Ốp tool số 1 (quạt 3010)', tool_cowl_2: 'Ốp tool số 2', tool_cowl_3: 'Ốp tool số 3', tool_cowl_4: 'Ốp tool số 4',
+  dock_hood_x4: 'Tay dock (in 4)', z_carriage_x2: 'Xe Z trái/sau (in 2)', z_carriage_mirror: 'Xe Z phải', z_bearing_cap_x3: 'Nắp ôm vòng bi Z (in 3)',
+  y_block_L: 'Khối vòng bi Y trái (LM12LUU)', y_block_R: 'Khối vòng bi Y phải (LM12LUU)',
+  y_rod_clamp_x2: 'Kẹp ti Y trước-trái/sau-phải (in 2)', y_rod_clamp_mirror_x2: 'Kẹp ti Y trước-phải/sau-trái (in 2)',
+  z_rod_clamp_x4: 'Kẹp ti Z trái/sau (in 4)', z_rod_clamp_mirror_x2: 'Kẹp ti Z phải (in 2)',
+  z_motor_mount_x3: 'Gá động cơ Z (in 3)', foot_x4: 'Chân máy (in 4)',
+  psu_cap: 'Nắp cực nguồn + ổ cắm AC', psu_clip: 'Kẹp đầu nguồn', board_cover: 'Hộp che board + quạt 6015',
+  panel_spacer_x6: 'Ống đệm tấm điện tử (in 6)',
+  y_endstop_mount: 'Gá công tắc hành trình Y',
+  umbilical_clip_x5: 'Kẹp que đỡ dây (in 5)', spool_holder_low_x2: 'Gá cuộn nhựa tầng dưới (in 2)',
+  spool_holder_high_x2: 'Gá cuộn nhựa tầng trên (in 2)', spool_hub_x8: 'Hub cuộn nhựa + vòng bi 608 (in 8)',
+  spool_collar_x4: 'Vòng chặn ngoài trục cuộn (in 4)',
+  corner_cap_top_x4: 'Ốp góc khung trên (in 4)', corner_cap_bottom_x4: 'Ốp góc khung dưới, che chân (in 4)',
+  xy_motor_cover_L: 'Nắp che động cơ XY trái', xy_motor_cover_R: 'Nắp che động cơ XY phải',
+  menpo: 'Giáp mặt samurai (menpō)', intake_grille: 'Mặt đen (khe hàm + logo CUBION)', carriage_cover: 'Vỏ xanh xe X (che servo + quạt 5015)', logo_diffuser_clear: 'Tấm khuếch tán logo (PETG trong)',
+};
+const stlLoader = new STLLoader();
+const partMat = new THREE.MeshPhongMaterial({ color: 0x1e1e20, shininess: 30 });
+const partGrid = new THREE.GridHelper(260, 26, 0xcfcfcb, 0xe2e2de); partGrid.rotation.x = Math.PI / 2; partScene.add(partGrid);
+let partMesh = null;
+const listEl = document.getElementById('partList'), dimsEl = document.getElementById('dims');
+function showPart(file, li) {
+  [...listEl.children].forEach(x => x.classList.toggle('on', x === li));
+  stlLoader.load(`../cad/stl/${file}${NC}`, geo => {
+    if (partMesh) { partScene.remove(partMesh); partMesh.geometry.dispose(); }
+    geo.computeBoundingBox();
+    const bb = geo.boundingBox, c = bb.getCenter(new THREE.Vector3()), sz3 = bb.getSize(new THREE.Vector3());
+    geo.translate(-c.x, -c.y, -bb.min.z);
+    partMesh = new THREE.Mesh(geo, partMat); partScene.add(partMesh);
+    const r = Math.max(sz3.x, sz3.y, sz3.z);
+    camera.position.set(-r * 1.6, -r * 2.2, r * 1.9); controls.target.set(0, 0, sz3.z / 2); controls.update();
+    dimsEl.textContent = `${sz3.x.toFixed(1)} × ${sz3.y.toFixed(1)} × ${sz3.z.toFixed(1)} mm`;
+  });
+}
+parts.forEach(f => {
+  const key = f.replace('.stl', ''), li = document.createElement('li');
+  li.innerHTML = `${NAMES[key] || key}<small>${key}</small>`;
+  li.onclick = () => showPart(f, li);
+  listEl.appendChild(li);
+});
+
+// ---------- Chuyển tab ----------
+const tA = document.getElementById('tabAsm'), tP = document.getElementById('tabParts');
+tA.onclick = () => {
+  scene = asmScene; tA.classList.add('on'); tP.classList.remove('on');
+  document.getElementById('paneAsm').classList.remove('hidden'); document.getElementById('paneParts').classList.add('hidden');
+  dimsEl.style.display = 'none'; homeView();
+};
+tP.onclick = () => {
+  scene = partScene; stopPlay(); tP.classList.add('on'); tA.classList.remove('on');
+  document.getElementById('paneParts').classList.remove('hidden'); document.getElementById('paneAsm').classList.add('hidden');
+  dimsEl.style.display = 'block';
+  if (!partMesh) { const i = Math.max(0, parts.indexOf('tool_plate_x4.stl')); showPart(parts[i], listEl.children[i]); }
+};
+
+renderer.setAnimationLoop(now => { animate(now); controls.update(); renderer.render(scene, camera); });
+</script>
+</body>
+</html>

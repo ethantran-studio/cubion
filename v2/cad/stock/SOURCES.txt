@@ -1,0 +1,20 @@
+MO HINH LINH KIEN MUA SAN (cad/stock/*.stl)
+============================================
+
+Cac file STL trong thu muc nay KHONG thuoc giay phep CC BY-SA 4.0 cua du an Cubion.
+Chung la luoi chuyen doi tu file STEP cua hang va cong dong, chi dung de kiem lap rap
+va hien thi. Moi file giu giay phep va ban quyen cua tac gia goc. Neu ban la chu so huu
+va muon go bo, hay mo issue.
+
+File               Linh kien                 Nguon STEP                                   Giay phep goc
+orbiter2.stl       Orbiter 2.0 extruder      orbiterprojects.com (mockup chinh hang)      CC BY-NC-SA (chi dung phi thuong mai)
+ldo_36sth20.stl    Dong co LDO 36STH20       github.com/PrintersForAnts/Voron-Construct   theo repo goc
+ebb36.stl          BTT EBB36 CAN V1.1/V1.2   github.com/bigtreetech/EBB                   theo repo goc
+e3d_v6.stl         E3D V6 1.75               RazorSh4rk/Rudy (cong dong)                  theo repo goc
+fan_5015.stl       Quat sen 5015             Voron-Construct                              theo repo goc
+fan_3010.stl       Quat 3010                 therick0996/voron-construct                  theo repo goc
+servo_ds3218.stl   Servo DS3218              elpimous/yellow_robot (cong dong)            theo repo goc
+lj12a3.stl         Cam bien LJ12A3-4-Z       teone81/anycube (cong dong)                  theo repo goc
+
+Tao lai tu STEP: xem muc 8 trong docs/cubion-cad-va-chi-tiet-in.md (scripts/step2stl.py).
+Khong co cac file nay thi dat STOCK = false trong cad/config.scad de dung mo hinh hop don gian.
